@@ -1,104 +1,123 @@
-<!DOCTYPE html>
-<html>
-
-<head>
+<!doctype html>
+<html lang="en-us">
+  <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-        <style>
-        body {
-            width: 100%;
-            height: 100%;
-            margin-top: 50;
-            background-color: #a0a0a0;
-        }
-        progress {
-          -webkit-appearance: none;
-             -moz-appearance: none;
-                  appearance: none;
-          
-          position: absolute;
-          
-          /* Dimensions */
-          width: 250px;
-          height: 50px;
-        }
-        #canvas {
-            image-rendering: pixelated;
-            width: 800px;
-            background-color: black; 
-        }
-        #container {
-            background-color: #a0a0a0;
-            display: flex;
-            height: 600px;
-            justify-content: center;
-            align-items: center;
-        }
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DESQView/X</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; color: #ccc;
+                   font-family: system-ui, sans-serif; overflow: hidden; }
+
+      #wrap { position: fixed; inset: 0; display: flex;
+              align-items: center; justify-content: center; background: #000; }
+
+      #canvas { display: block; border: 0 none; padding: 0; margin: 0;
+                background: #000; outline: none;
+                image-rendering: crisp-edges;
+                image-rendering: pixelated; }
+
+      #overlay { position: fixed; left: 0; right: 0; top: 0; padding: .5em;
+                 text-align: center; pointer-events: none; }
+      #fs { position: fixed; right: .5em; bottom: .5em; opacity: .4; }
+      #fs:hover { opacity: 1; }
     </style>
-</head>
-
-<body>
-
-    <div id="container">
-        <progress value="0" max="100" id="progress" hidden=0></progress>
-        <canvas id="canvas" width="800" height="600" oncontextmenu="event.preventDefault()"></canvas>
+  </head>
+  <body>
+    <div id="wrap">
+      <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex=-1></canvas>
     </div>
-    <button id="fullscreenBtn">Go Fullscreen</button>
+    <div id="overlay">
+      <div id="status">Downloading...</div>
+      <progress value="0" max="100" id="progress" hidden=1></progress>
+    </div>
+    <input type="button" id="fs" value="Fullscreen">
 
-    <!-- Allow the C++ to access the canvas element -->
     <script type='text/javascript'>
+      var statusElement = document.getElementById('status');
       var progressElement = document.getElementById('progress');
-        var Module = {
-            print: (function() {
-                return (...args) => {
-                    var text = args.join(' ');
-                    console.log(text);
-                    };
-            })(),
-            canvas: (function() {
-                return document.getElementById('canvas');
-            })(),
-            setStatus: (text) => {
-                if (!Module.setStatus.last) Module.setStatus.last = { time: Date.now(), text: '' };
-                if (text === Module.setStatus.last.text) return;
-                var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
-                var now = Date.now();
-                if (m && now - Module.setStatus.last.time < 30) return; // if this is a progress update, skip it if too soon
-                Module.setStatus.last.time = now;
-                Module.setStatus.last.text = text;
-                if (m) {
-                    text = m[1];
-                    progressElement.value = parseInt(m[2])*100;
-                    progressElement.max = parseInt(m[4])*100;
-                    progressElement.hidden = false;
-                    //spinnerElement.hidden = false;
-                } else {
-                    progressElement.value = null;
-                    progressElement.max = null;
-                    progressElement.hidden = true;
-                    //if (!text) spinnerElement.style.display = 'none';
-                }
-                //statusElement.innerHTML = text;
-            },
+      var canvasElement = document.getElementById('canvas');
+      var wrapElement = document.getElementById('wrap');
+
+      window.addEventListener('resize', (e) => e.stopImmediatePropagation(), true);
+
+      var ASPECT = 4 / 3;
+      var fitEnabled = false;
+      function fit() {
+	  if (!fitEnabled) return;
+	  var dpr = window.devicePixelRatio || 1;
+	  var bw = canvasElement.width;
+	  var availW = wrapElement.clientWidth  * dpr;
+	  var availH = wrapElement.clientHeight * dpr;
+
+	  var s = Math.min(availW / bw, availH * ASPECT / bw);
+	  var integer = s >= 1;
+	  if (integer) s = Math.floor(s);
+
+	  var wDev = bw * s, hDev = wDev / ASPECT;
+	  canvasElement.style.setProperty('width',  (wDev / dpr) + 'px', 'important');
+	  canvasElement.style.setProperty('height', (hDev / dpr) + 'px', 'important');
+	  canvasElement.style.imageRendering = integer ? 'pixelated' : 'auto';
+      }
+      new ResizeObserver(fit).observe(wrapElement);
+      new MutationObserver(() => { fitEnabled = true; fit(); })
+        .observe(canvasElement, { attributes: true, attributeFilter: ['width', 'height'] });
+
+      document.getElementById('fs').onclick = () => wrapElement.requestFullscreen();
+
+      canvasElement.addEventListener("webglcontextlost", (e) => {
+        alert('WebGL context lost. You will need to reload the page.');
+        e.preventDefault();
+      }, false);
+
+      function setStatus(text) {
+        if (!setStatus.last) setStatus.last = { time: Date.now(), text: '' };
+        if (text === setStatus.last.text) return;
+        var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+        var now = Date.now();
+        if (m && now - setStatus.last.time < 30) return;
+        setStatus.last.time = now;
+        setStatus.last.text = text;
+        if (m) {
+          text = m[1];
+          progressElement.value = parseInt(m[2])*100;
+          progressElement.max = parseInt(m[4])*100;
+          progressElement.hidden = false;
+        } else {
+          progressElement.value = null;
+          progressElement.max = null;
+          progressElement.hidden = true;
+        }
+        statusElement.innerHTML = text;
+      }
+
+#if MODULARIZE && !EXPORT_ES6
+      var moduleArgs = {
+#else
+      var Module = {
+#endif
+        print(...args) { console.log(...args); },
+        canvas: canvasElement,
+        setStatus: setStatus,
+        totalDependencies: 0,
+        monitorRunDependencies(left) {
+          this.totalDependencies = Math.max(this.totalDependencies, left);
+          setStatus(left ? 'Preparing... (' + (this.totalDependencies-left) + '/' + this.totalDependencies + ')' : 'All downloads complete.');
+        }
+      };
+      setStatus('Downloading...');
+      window.onerror = window.onunhandledrejection = () => {
+        setStatus('Exception thrown, see JavaScript console');
+        setStatus = (text) => {
+          if (text) console.error('[post-exception status] ' + text);
         };
-
-        document.getElementById('fullscreenBtn').addEventListener('click', function() {
-            var canvas = document.getElementById('canvas');
-            if (canvas.requestFullscreen) {
-                canvas.requestFullscreen();
-            } else if (canvas.mozRequestFullScreen) { // Firefox
-                canvas.mozRequestFullScreen();
-            } else if (canvas.webkitRequestFullscreen) { // Chrome, Safari and Opera
-                canvas.webkitRequestFullscreen();
-            } else if (canvas.msRequestFullscreen) { // IE/Edge
-                canvas.msRequestFullscreen();
-            }
-        });
+      };
     </script>
-
     {{{ SCRIPT }}}
-
-</body>
-
+#if MODULARIZE && !EXPORT_ES6
+    <script type='text/javascript'>
+      {{{ EXPORT_NAME }}}(moduleArgs);
+    </script>
+#endif
+  </body>
 </html>
-
