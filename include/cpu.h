@@ -37,7 +37,7 @@
 #define CPU_AUTODETERMINE_SHIFT		0x02
 #define CPU_AUTODETERMINE_MASK		0x03
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 // This is only for auto adjustment. Low values can cause hangs.
 #define CPU_CYCLES_LOWER_LIMIT		1000
 #else

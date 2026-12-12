@@ -32,7 +32,7 @@
 #include <signal.h>
 #include <process.h>
 #endif
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #endif
@@ -140,7 +140,7 @@ enum SCREEN_TYPES	{
 	SCREEN_TEXTURE,
 #else
 	SCREEN_SURFACE_DDRAW,
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	SCREEN_OVERLAY,
 #endif /* !EMSCRIPTEN */
 #endif /* !SDL_VERSION_ATLEAST(2,0,0) */
@@ -383,7 +383,7 @@ static void KillSwitch(bool pressed) {
 	throw 1;
 }
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 /* Emscripten pause code works differently, replacing the main loop with
    a pause loop. That way there is no need to emterpretify a bunch of
    mapper functions, and it can also work without Emterpreter. */
@@ -499,7 +499,7 @@ static void PauseDOSBox(bool pressed) {
 #endif // !EMSCRIPTEN
 
 static void SetPriority(PRIORITY_LEVELS level);
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 static Bitu DefocusPause_Loop(void);
 #endif
 static void DefocusPause(void) {
@@ -516,7 +516,7 @@ static void DefocusPause(void) {
 		// flush event queue.
 //					}
 
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	SDL_Event ev;
 	bool paused = true;
 	while (paused) {
@@ -525,13 +525,13 @@ static void DefocusPause(void) {
 #else
 	divert_events = true;
 	DOSBOX_SetLoop(DefocusPause_Loop);
-} // EMSCRIPTEN
+} // __EMSCRIPTEN__
 
 static Bitu DefocusPause_Loop(void) {
 	SDL_Event ev;
 	bool paused = true;
 	while (SDL_PollEvent(&ev)) {
-#endif // EMSCRIPTEN
+#endif // __EMSCRIPTEN__
 		switch (ev.type) {
 		case SDL_QUIT: throw(0); break; // a bit redundant at linux at least as the active events gets before the quit event.
 #if !SDL_VERSION_ATLEAST(2,0,0)
@@ -587,7 +587,7 @@ static Bitu DefocusPause_Loop(void) {
 		CPU_Disable_SkipAutoAdjust();
 	}
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 	if (!paused) {
 		divert_events = false;
 		DOSBOX_SetNormalLoop();
@@ -599,7 +599,7 @@ static Bitu DefocusPause_Loop(void) {
 	emscripten_sleep(10);
 #endif
 	return 0;
-#endif // EMSCRIPTEN
+#endif // __EMSCRIPTEN__
 }
 
 
@@ -677,7 +677,7 @@ check_gotbpp:
 		flags|=GFX_SCALING;
 		goto check_gotbpp;
 #endif
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	case SCREEN_OVERLAY:
 		//We only accept 32bit output from the scalers here
 		//Can't handle true color inputs
@@ -1095,7 +1095,7 @@ dosurface:
 		/* SDL_PIXELFORMAT_ARGB8888 is possible with most
 		rendering drivers, "opengles" being a notable exception */
 		sdl.texture.texture = SDL_CreateTexture(sdl.renderer,
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 		// Since Emscripten SDL 2 surface is BGR, things are hard-coded
 		// to use BGR and GFX_RGBONLY actuall means BGRONLY.
 		                                        SDL_PIXELFORMAT_ABGR8888,
@@ -1108,7 +1108,7 @@ dosurface:
 		if (!sdl.texture.texture) {
 			if (flags & GFX_RGBONLY) goto dosurface;
 			sdl.texture.texture = SDL_CreateTexture(sdl.renderer,
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 			                                        SDL_PIXELFORMAT_ARGB8888,
 #else
 			                                        SDL_PIXELFORMAT_ABGR8888,
@@ -1188,7 +1188,7 @@ dosurface:
 		sdl.desktop.type=SCREEN_SURFACE_DDRAW;
 		break;
 #endif
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	case SCREEN_OVERLAY:
 		if (sdl.overlay) {
 			SDL_FreeYUVOverlay(sdl.overlay);
@@ -1347,7 +1347,7 @@ dosurface:
 	return retFlags;
 }
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 static bool use_capture_callback = false;
 static void doGFX_CaptureMouse(void);
 
@@ -1416,7 +1416,7 @@ static void CaptureMouse(bool pressed) {
 	GFX_CaptureMouse();
 }
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 EM_BOOL em_pointerlock_callback(int eventType,
                           const EmscriptenPointerlockChangeEvent *keyEvent,
                           void *userData) {
@@ -1552,7 +1552,7 @@ bool GFX_StartUpdate(Bit8u * & pixels,Bitu & pitch) {
 		sdl.updating=true;
 		return true;
 #endif
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	case SCREEN_OVERLAY:
 		if (SDL_LockYUVOverlay(sdl.overlay)) return false;
 		pixels=(Bit8u *)*(sdl.overlay->pixels);
@@ -1672,7 +1672,7 @@ void GFX_EndUpdate( const Bit16u *changedLines ) {
 		SDL_Flip(sdl.surface);
 		break;
 #endif	// DirectDraw
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	case SCREEN_OVERLAY:
 		SDL_UnlockYUVOverlay(sdl.overlay);
 		SDL_DisplayYUVOverlay(sdl.overlay,&sdl.clip);
@@ -1757,7 +1757,7 @@ Bitu GFX_GetRGB(Bit8u red,Bit8u green,Bit8u blue) {
 	case SCREEN_TEXTURE:
 		return SDL_MapRGB(sdl.texture.pixelFormat,red,green,blue);
 #else
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	case SCREEN_OVERLAY:
 		{
 			Bit8u y =  ( 9797*(red) + 19237*(green) +  3734*(blue) ) >> 15;
@@ -2071,7 +2071,7 @@ static void GUI_StartUp(Section * sec) {
 	} else if (output == "ddraw") {
 		sdl.desktop.want_type=SCREEN_SURFACE_DDRAW;
 #endif
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	} else if (output == "overlay") {
 		sdl.desktop.want_type=SCREEN_OVERLAY;
 #endif /* !EMSCRIPTEN */
@@ -2194,7 +2194,7 @@ static void GUI_StartUp(Section * sec) {
 #if !defined(EMSCRIPTEN) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
 /* Please leave the Splash screen stuff in working order in DOSBox. We spend a lot of time making DOSBox. */
 	SDL_Surface* splash_surf = NULL;
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 	if (output != "texture" && output != "texturenb")
 #endif
 		splash_surf = SDL_CreateRGBSurface(SDL_SWSURFACE, 640, 400, 32, rmask, gmask, bmask, 0);
@@ -2244,7 +2244,7 @@ static void GUI_StartUp(Section * sec) {
 				}
 			}
 			if (exit_splash) break;
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #ifdef EMTERPRETER_SYNC
 			emscripten_sleep_with_yield(1);
 #elif defined(EM_ASYNCIFY)
@@ -2457,7 +2457,7 @@ void GFX_Events() {
 	}
 #endif
 	while (
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 	       !divert_events &&
 #endif
 	       SDL_PollEvent(&event)) {

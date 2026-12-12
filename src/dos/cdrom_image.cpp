@@ -201,33 +201,10 @@ uint32_t CDROM_Interface_Image::BinaryFile::decode(int16_t *buffer,
 CDROM_Interface_Image::AudioFile::AudioFile(const char *filename, bool &error)
 	: TrackFile(4096)
 {
-#ifndef EMSCRIPTEN
-	// Use the audio file's sample rate and number of channels as-is
-	Sound_AudioInfo desired = {AUDIO_S16, 0, 0};
-	sample = Sound_NewSampleFromFile(filename, &desired);
-	const std::string filename_only = get_basename(filename);
-	if (sample) {
-		error = false;
-		LOG_MSG("CDROM: Loaded %s [%d Hz, %d-channel, %2.1f minutes]",
-		        filename_only.c_str(), getRate(), getChannels(),
-		        getLength() / static_cast<double>(REDBOOK_PCM_BYTES_PER_MIN));
-	} else {
-		LOG_MSG("CDROM: Failed adding '%s' as CDDA track!", filename_only.c_str());
-		error = true;
-	}
-#endif
 }
 
 CDROM_Interface_Image::AudioFile::~AudioFile()
 {
-#ifndef EMSCRIPTEN
-	// Guard to prevent double-free or nullptr free
-	if (sample == nullptr)
-		return;
-
-	Sound_FreeSample(sample);
-	sample = nullptr;
-#endif
 }
 
 /**
@@ -244,232 +221,40 @@ CDROM_Interface_Image::AudioFile::~AudioFile()
  */
 bool CDROM_Interface_Image::AudioFile::seek(const uint32_t requested_pos)
 {
-#ifndef EMSCRIPTEN
-	// Check for logic bugs and if the track is already positioned as requested
-	assertm(sample, "Audio sample needs to be valid, but is the nullptr");
-	assertm(requested_pos <= MAX_REDBOOK_BYTES, "Requested offset exceeds CDROM size");
-
-	if (!offsetInsideTrack(requested_pos))
-		return false;
-
-	if (track_pos == requested_pos) {
-#ifdef DEBUG
-		LOG_MSG("CDROM: seek to %u avoided with position-tracking", requested_pos);
-#endif
-		return true;
-	}
-
-	// Convert the position from a byte offset to time offset, in milliseconds.
-	const uint32_t ms_per_s = 1000;
-	const uint32_t pos_in_frames = ceil_udivide(requested_pos, BYTES_PER_RAW_REDBOOK_FRAME);
-	const uint32_t pos_in_ms = ceil_udivide(pos_in_frames * ms_per_s, REDBOOK_FRAMES_PER_SECOND);
-
-#ifdef DEBUG
-	/**
-	 *  In DEBUG mode, we additionally measure the seek latency, which can
-	 *  be an issue for some codecs. 
-	 */
-	using namespace std::chrono;
-	using clock = std::chrono::steady_clock;
-	clock::time_point begin = clock::now(); // start the timer
-#endif
-
-	// Perform the seek
-	const bool result = Sound_Seek(sample, pos_in_ms);
-
-#ifdef DEBUG
-	clock::time_point end = clock::now(); // stop the timer
-	const int32_t elapsed_ms = static_cast<int32_t>
-	    (duration_cast<milliseconds>(end - begin).count());
-
-	// Report general seek diagnostics
-	const double pos_in_min = static_cast<double>(pos_in_ms) / 60000.0;
-	LOG_MSG("CDROM: seeked to byte %u (frame %u at %.2f min), and took %u ms",
-	        requested_pos, pos_in_frames, pos_in_min, elapsed_ms);
-
-	/**
-	 *  Inform the user if the seek took longer than that of a physical
-	 *  CDROM drive, which might have caused in-game symptoms like pauses
-	 *  or stuttering.
-	 */
-	const int32_t average_cdrom_seek_ms = 200;
-	if (elapsed_ms > average_cdrom_seek_ms)
-		LOG_MSG("CDROM: seek took %d ms, which is slower than an average "
-		        "physical CDROM drive's seek time of %d ms.",
-		        elapsed_ms, average_cdrom_seek_ms);
-#endif
-
-	// Only store the track's new position if the seek was successful
-	if (result)
-		track_pos = requested_pos;
-	return result;
-#endif
+    return false;
 }
 
 bool CDROM_Interface_Image::AudioFile::read(uint8_t *buffer,
                                             const uint32_t requested_pos,
                                             const uint32_t requested_bytes)
 {
-#ifndef EMSCRIPTEN
-	// Guard again logic bugs and the no-op case
-	assertm(buffer != nullptr, "buffer needs to be allocated but is the nullptr");
-	assertm(sample != nullptr, "Audio sample needs to be valid, but is the nullptr");
-	assertm(requested_pos <= MAX_REDBOOK_BYTES, "Requested offset exceeds CDROM size");
-	assertm(requested_bytes <= MAX_REDBOOK_BYTES,
-	        "Requested bytes exceeds CDROM size");
-
-	/**
-	 *  Support DAE for stereo and mono 44.1 kHz tracks, otherwise inform the user.
-	 *  Also, we allow up to 10 DAE-attempts because some CD Player software will query
-	 *  this interface before using CDROM-directed playback (not DAE), therefore we
-	 *  don't want to fail in those cases.
-	 */
-	if (getRate() != REDBOOK_PCM_FRAMES_PER_SECOND) {
-		static uint8_t dae_attempts = 0;
-		if (dae_attempts++ > 10) {
-			E_Exit("\n"
-			       "CDROM: Digital Audio Extration (DAE) was attempted with a %u kHz\n"
-			       "       track, but DAE is only compatible with %u kHz tracks.",
-			       getRate(),
-			       REDBOOK_PCM_FRAMES_PER_SECOND);
-		}
-		return false; // we always correctly return false to the application in this case.
-	}
-
-	if (!seek(requested_pos))
-		return false;
-
-	const uint32_t adjusted_bytes = adjustOverRead(requested_pos, requested_bytes);
-	if (adjusted_bytes == 0) // no work to do!
-		return true;
-
-	// Setup characteristics about our track and the request
-	const uint8_t channels = getChannels();
-	const uint8_t bytes_per_frame = channels * REDBOOK_BPS;
-	const uint32_t requested_frames = ceil_udivide(adjusted_bytes,
-	                                               BYTES_PER_REDBOOK_PCM_FRAME);
-
-	uint32_t decoded_bytes = 0;
-	uint32_t decoded_frames = 0;
-	while (decoded_frames < requested_frames) {
-		const uint32_t decoded = Sound_Decode_Direct(sample,
-		                                             buffer + decoded_bytes,
-		                                             requested_frames - decoded_frames);
-		if (sample->flags & (SOUND_SAMPLEFLAG_ERROR | SOUND_SAMPLEFLAG_EOF) || !decoded)
-			break;
-		decoded_frames += decoded;
-		decoded_bytes = decoded_frames * bytes_per_frame;
-	}
-	// Zero out any remainining frames that we didn't fill
-	if (decoded_frames < requested_frames)
-		memset(buffer + decoded_bytes, 0, adjusted_bytes - decoded_bytes);
-
-	// If the track is mono, convert to stereo
-	if (channels == 1 && decoded_frames) {
-#ifdef DEBUG
-		using namespace std::chrono;
-		using clock = std::chrono::steady_clock;
-		clock::time_point begin = clock::now(); // start the timer
-#endif
-		/**
-		 *  Convert to stereo in-place:
-		 *  The current buffer is half full of mono samples:
-		 *  0. [mmmmmmmm00000000]
-		 * 
-		 *  We walk backward from the last mono sample to the first,
-		 *  duplicating them to left and right samples at the rear
-		 *  of the buffer:
-		 *  1. [mmmmmmm(m)000000(LR)]
-		 *              ^________\/
-		 * 
-		 *  2. [mmmmmm(m)m0000(LR)LR]
-		 *             ^_______\/
-		 * 
-		 *  Eventually the left and right samples overwrite the prior
-		 *  mono samples until the buffer is full of LR samples (where
-		 *  the first mono samples is simply the 'left' value):
-		 * 
-		 *  (N - 1). [(m)(R)LRLRLRLRLRLRLR]
-		 *             ^_/
-		 */
-		int16_t* pcm_buffer = reinterpret_cast<int16_t*>(buffer);
-		const uint32_t mono_samples = decoded_frames;
-		for (uint32_t i = mono_samples - 1; i > 0; --i) {
-			pcm_buffer[i * REDBOOK_CHANNELS + 1] = pcm_buffer[i]; // right
-			pcm_buffer[i * REDBOOK_CHANNELS + 0] = pcm_buffer[i]; // left
-		}
-
-#ifdef DEBUG
-		clock::time_point end = clock::now(); // stop the timer
-		const int32_t elapsed_us = static_cast<int32_t>
-		    (duration_cast<microseconds>(end - begin).count());
-		LOG_MSG("CDROM: converted %u mono to %u samples in %d us",
-		         mono_samples, mono_samples * REDBOOK_CHANNELS, elapsed_us);
-#endif
-		// Taken into account that we've now fill both (stereo) channels
-		decoded_bytes *= REDBOOK_CHANNELS;
-	}
-	// Increment the track's position by the Redbook-sized decoded bytes
-	track_pos += decoded_bytes;
-	return !(sample->flags & SOUND_SAMPLEFLAG_ERROR);
-#endif
+    return false;
 }
 
 uint32_t CDROM_Interface_Image::AudioFile::decode(int16_t *buffer,
                                                   const uint32_t desired_track_frames)
 {
-#ifndef EMSCRIPTEN
-	// Sound_Decode_Direct returns frames (agnostic of bitrate and channels)
-	const uint32_t frames_decoded =
-	    Sound_Decode_Direct(sample, (void*)buffer, desired_track_frames);
-
-	// Increment the track's in terms of Redbook-equivalent bytes
-	const uint32_t redbook_bytes = frames_decoded * BYTES_PER_REDBOOK_PCM_FRAME;
-	track_pos += redbook_bytes;
-
-	return frames_decoded;
-#endif
+    return 0;
 }
 
 Bit16u CDROM_Interface_Image::AudioFile::getEndian()
 {
-#ifndef EMSCRIPTEN
-	return sample ? sample->actual.format : AUDIO_S16SYS;
-#endif
+    return 0;
 }
 
 Bit32u CDROM_Interface_Image::AudioFile::getRate()
 {
-#ifndef EMSCRIPTEN
-	return sample ? sample->actual.rate : 0;
-#endif
+    return 0;
 }
 
 Bit8u CDROM_Interface_Image::AudioFile::getChannels()
 {
-#ifndef EMSCRIPTEN
-	return sample ? sample->actual.channels : 0;
-#endif
+    return 0;
 }
 
 int CDROM_Interface_Image::AudioFile::getLength()
 {
-#ifndef EMSCRIPTEN
-	if (length_redbook_bytes < 0 && sample) {
-		/*
-		 *  Sound_GetDuration returns milliseconds but getLength()
-		 *  needs to return bytes, so we covert using PCM bytes/s
-		 */
-		length_redbook_bytes = static_cast<int>(
-		        static_cast<float>(Sound_GetDuration(sample)) *
-		        REDBOOK_PCM_BYTES_PER_MS);
-	}
-	assertm(length_redbook_bytes >= 0,
-	        "Track length could not be determined");
-	assertm(static_cast<uint32_t>(length_redbook_bytes) <= MAX_REDBOOK_BYTES,
-	        "Track length exceeds the maximum CDROM size");
-	return length_redbook_bytes;
-#endif
+    return 0;
 }
 
 // initialize static members
@@ -609,64 +394,7 @@ bool CDROM_Interface_Image::GetAudioSub(unsigned char& attr,
                                         TMSF& relative_msf,
                                         TMSF& absolute_msf) {
 
-#ifndef EMSCRIPTEN
-	// Setup valid defaults to handle all scenarios
-	attr = 0;
-	track_num = 1;
-	index = 1;
-	uint32_t absolute_sector = 0;
-	uint32_t relative_sector = 0;
-
-	if (!tracks.empty()) { 	// We have a useable CD; get a valid play-position
-		track_iter track = tracks.begin();
-		// the CD's current track is valid
-
-		 // reserve the track_file as a shared_ptr to avoid deletion in another thread
-		const auto track_file = player.trackFile.lock();
-		if (track_file) {
-			const uint32_t sample_rate = track_file->getRate();
-			const uint32_t played_frames = ceil_udivide(player.playedTrackFrames
-			                               * REDBOOK_FRAMES_PER_SECOND, sample_rate);
-			absolute_sector = player.startSector + played_frames;
-			track_iter current_track = GetTrack(absolute_sector);
-			if (current_track != tracks.end()) {
-				track = current_track;
-				relative_sector = absolute_sector >= track->start ?
-				                  absolute_sector - track->start : 0;
-			} else { // otherwise fallback to the beginning track
-				absolute_sector = track->start;
-				// relative_sector is zero because we're at the start of the track
-			}
-		// the CD hasn't been played yet or has an invalid track_pos
-		} else {
-			for (track_iter it = tracks.begin(); it != tracks.end(); ++it) {
-				if (it->attr == 0) {	// Found an audio track
-					track = it;
-					absolute_sector = it->start;
-					break;
-				} // otherwise fallback to the beginning track
-			}
-		}
-		attr = track->attr;
-		track_num = track->number;
-	}
-	absolute_msf = frames_to_msf(absolute_sector + REDBOOK_FRAME_PADDING);
-	relative_msf = frames_to_msf(relative_sector);
-#ifdef DEBUG
-		LOG_MSG("CDROM: GetAudioSub => track_pos at %02d:%02d:%02d (on sector %u) "
-		        "within track %u at %02d:%02d:%02d (at its sector %u)",
-		        absolute_msf.min,
-		        absolute_msf.sec,
-		        absolute_msf.fr,
-		        absolute_sector + REDBOOK_FRAME_PADDING,
-		        track_num,
-		        relative_msf.min,
-		        relative_msf.sec,
-		        relative_msf.fr,
-		        relative_sector);
-#endif
 	return true;
-#endif
 }
 
 bool CDROM_Interface_Image::GetAudioStatus(bool& playing, bool& pause)
@@ -697,128 +425,7 @@ bool CDROM_Interface_Image::GetMediaTrayStatus(bool& mediaPresent, bool& mediaCh
 
 bool CDROM_Interface_Image::PlayAudioSector(const uint32_t start, uint32_t len)
 {
-#ifndef EMSCRIPTEN
-	// Find the track that holds the requested sector
-	track_const_iter track = GetTrack(start);
-	std::shared_ptr<TrackFile> track_file;
-	if (track != tracks.end())
-		track_file = track->file;
-
-	// Guard: sanity check the request beyond what GetTrack already checks
-	if (len == 0
-	   || track == tracks.end()
-	   || !track_file
-	   || track->attr == 0x40
-	   || !player.channel
-	   || !player.mutex) {
-		StopAudio();
-#ifdef DEBUG
-		LOG_MSG("CDROM: PlayAudioSector => sanity check failed");
-#endif
-		return false;
-	}
-	/**
-	 *  If the request falls in the pregap we deduct the difference from the
-	 *  playback duration, because we skip the pre-gap area and jump straight to
-	 *  the track start.
-	 */
-	if (start < track->start)
-		len -= (track->start - start);
-
-	// Seek to the calculated byte offset, bounded to the valid byte offsets
-	const uint32_t offset = (track->skip
-	                        + clamp(start - static_cast<uint32_t>(track->start),
-	                                0u, track->length - 1)
-	                        * track->sectorSize);
-
-	// Guard: Bail if our track could not be seeked
-	if (!track_file->seek(offset)) {
-		LOG_MSG("CDROM: Track %d failed to seek to byte %u, so cancelling playback",
-		        track->number,
-		        offset);
-		StopAudio();
-		return false;
-	}
-
-	// Get properties about the current track
-	const uint8_t track_channels = track_file->getChannels();
-	const uint32_t track_rate = track_file->getRate();
-
-	/**
-	 *  Guard: Before we update our player object with new track details, we
-	 *  lock access to it to prevent the Callback (which runs in a separate
-	 *  thread) from getting inconsistent or partial values.
-	 */
-	if (SDL_LockMutex(player.mutex) < 0) {
-		LOG_MSG("CDROM: PlayAudioSector couldn't lock our player for exclusive access");
-		StopAudio();
-		return false;
-	}
-
-	// Update our player with properties about this playback sequence
-	player.cd = this;
-	player.trackFile = track_file;
-	player.startSector = start;
-	player.totalRedbookFrames = len;
-	player.isPlaying = true;
-	player.isPaused = false;
-
-	// Assign the mixer function associated with this track's content type
-	if (track_file->getEndian() == AUDIO_S16SYS) {
-		player.addFrames = track_channels ==  2  ? &MixerChannel::AddSamples_s16 \
-		                                         : &MixerChannel::AddSamples_m16;
-	} else {
-		player.addFrames = track_channels ==  2  ? &MixerChannel::AddSamples_s16_nonnative \
-		                                         : &MixerChannel::AddSamples_m16_nonnative;
-	}
-
-	/**
-	 *  Convert Redbook frames (len) to Track PCM frames, rounding up to whole
-	 *  integer frames. Note: the intermediate numerator in the calculation
-	 *  below can overflow uint32_t, so the variable types used must stay
-	 *  64-bit.
-	 */
-	player.playedTrackFrames = 0;
-	player.totalTrackFrames = ceil_udivide(track_rate * player.totalRedbookFrames,
-	                                      REDBOOK_FRAMES_PER_SECOND);
-
-#ifdef DEBUG
-	if (start < track->start) {
-		LOG_MSG("CDROM: Play sector %u to %u in the pregap of track %d [pregap %d,"
-		        " start %u, end %u] for %u PCM frames at rate %u",
-		        start,
-		        start + len,
-		        track->number,
-		        prev(track)->start - prev(track)->length,
-		        track->start,
-		        track->start + track->length,
-		        player.totalTrackFrames,
-		        track_rate);
-	} else {
-		LOG_MSG("CDROM: Play sector %u to %u in track %d [start %u, end %u],"
-		        " for %u PCM frames at rate %u",
-		        start,
-		        start + len,
-		        track->number,
-		        track->start,
-		        track->start + track->length,
-		        player.totalTrackFrames,
-		        track_rate);
-	}
-#endif
-
-	// start the channel!
-	player.channel->SetFreq(track_rate);
-	player.channel->Enable(true);
-
-	// Guard: release the lock in this data
-    if (SDL_UnlockMutex(player.mutex) < 0) {
-        LOG_MSG("CDROM: PlayAudioSector couldn't unlock this thread");
-		StopAudio();
-		return false;
-    }
-	return true;
-#endif
+    return false;
 }
 
 bool CDROM_Interface_Image::PauseAudio(bool resume)
@@ -847,33 +454,6 @@ bool CDROM_Interface_Image::StopAudio(void)
 
 void CDROM_Interface_Image::ChannelControl(TCtrl ctrl)
 {
-#ifndef EMSCRIPTEN
-	// Guard: Bail if our mixer channel hasn't been allocated
-	if (!player.channel) {
-#ifdef DEBUG
-		LOG_MSG("CDROM: ChannelControl => game tried applying channel controls "
-		        "before playing audio");
-#endif
-		return;
-	}
-
-	// Adjust the volume of our mixer channel as defined by the application
-	player.channel->SetScale(static_cast<float>(ctrl.vol[0]/255.0),  // left vol
-	                         static_cast<float>(ctrl.vol[1]/255.0)); // right vol
-
-	// Map the audio channels in our mixer channel as defined by the application
-	player.channel->MapChannels(ctrl.out[0],  // left map
-	                            ctrl.out[1]); // right map
-
-#ifdef DEBUG
-	LOG_MSG("CDROM: ChannelControl => volumes %d/255 and %d/255, "
-	        "and left-right map %d, %d",
-	        ctrl.vol[0],
-	        ctrl.vol[1],
-	        ctrl.out[0],
-	        ctrl.out[1]);
-#endif
-#endif
 }
 
 bool CDROM_Interface_Image::ReadSectors(PhysPt buffer,
@@ -1496,16 +1076,10 @@ bool CDROM_Interface_Image::GetCueString(string &str, istream &in)
 }
 
 void CDROM_Image_Destroy(Section*) {
-#ifndef EMSCRIPTEN
-	Sound_Quit();
-#endif
 }
 
 void CDROM_Image_Init(Section* sec) {
 	if (sec != nullptr) {
 		sec->AddDestroyFunction(CDROM_Image_Destroy, false);
 	}
-#ifndef EMSCRIPTEN
-	Sound_Init();
-#endif
 }

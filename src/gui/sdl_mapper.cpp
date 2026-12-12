@@ -25,13 +25,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <assert.h>
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
 
 #include "SDL.h"
 #include "SDL_thread.h"
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 // This used to be needed but now actually breaks the key in SDL 1 and 2
 //#define SDLK_QUOTE (0xde)
 #if !SDL_VERSION_ATLEAST(2,0,0)
@@ -2657,7 +2657,7 @@ void MAPPER_RunInternal() {
 #endif
 		}
 		BIND_MappingEvents();
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 		emscripten_sleep(1);
 #else
 		SDL_Delay(1);
@@ -2725,7 +2725,7 @@ void MAPPER_StartUp(Section * sec) {
 	/* Emscripten generates scancodes from SDL keys,
 	 * so supporting them doesn't seem useful.
 	 */
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	if (section->Get_bool("usescancodes")) {
 		usescancodes=true;
 

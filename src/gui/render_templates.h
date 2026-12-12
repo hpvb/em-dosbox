@@ -16,7 +16,7 @@
  *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.
  */
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 // Both SDL 1 and 2 use Canvas byte order.
 #define BGR_32BPP
 #endif

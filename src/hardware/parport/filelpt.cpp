@@ -28,7 +28,7 @@
 
 #include "printer_charmaps.h"
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #include "emscripten_browser_file.h"
 #endif
 
@@ -183,7 +183,7 @@ void CFileLPT::handleUpperEvent(Bit16u type) {
 			if(addFF) {
 				fputc(12,file);
 			}
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 			fseek(file, 0, SEEK_END);
 			long fileSize = ftell(file);
 			rewind(file);

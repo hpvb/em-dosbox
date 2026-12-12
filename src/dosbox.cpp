@@ -22,7 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
 #include "dosbox.h"
@@ -144,7 +144,7 @@ void increaseticks();
 
 bool mono_cga=false;
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 static int ticksEntry;
 #if defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
 int nosleep_lock = 0;
@@ -156,7 +156,7 @@ static int runcount = 0;
 
 static Bitu Normal_Loop(void) {
 	Bits ret;
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 	ticksEntry = GetTicks();
 #if defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
 	/* Normal DOSBox is free to use up all available host CPU time, but
@@ -189,7 +189,7 @@ static Bitu Normal_Loop(void) {
 	}
 	last_loop = ticksEntry;
 #endif // defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
-#endif // EMSCRIPTEN
+#endif // __EMSCRIPTEN__
 	while (1) {
 		if (PIC_RunQueue()) {
 			ret = (*cpudecoder)();
@@ -213,7 +213,7 @@ static Bitu Normal_Loop(void) {
 }
 
 /*** CPU cycle adjustment algorithm configuration ***/
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 // This only includes CPU usage during the main loop. Other Emscripten code
 // plus the browser also require CPU time. Low values don't take full
 // advantage of the host CPU and decrease emulation performance. High values
@@ -241,7 +241,7 @@ static Bitu Normal_Loop(void) {
 //#define DEBUG_CYCLE_ADJUST
 
 //For trying other delays
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 #define wrap_delay(a) SDL_Delay(a)
 #elif defined(EMTERPRETER_SYNC)
 #define wrap_delay(a) emscripten_sleep_with_yield(a);
@@ -302,7 +302,7 @@ void increaseticks() { //Make it return ticksRemain and set it in the function a
 		else
 #endif
 #endif // !defined(EMSCRIPTEN) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 		// This only executes when sleep did not happen above
 		ticksDone -= GetTicks() - ticksNew;
 #endif
@@ -322,7 +322,7 @@ void increaseticks() { //Make it return ticksRemain and set it in the function a
 	//TicksNew > ticksLast
 	ticksRemain = ticksNew-ticksLast;
 	ticksLast = ticksNew;
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 	/* Calculations below are meant to be based on the number of ticks
 	 * used by DOSBox. Ticks between two main loop calls include time
 	 * when DOSBox isn't running, so only time from the start of this
@@ -472,7 +472,7 @@ void DOSBOX_SetNormalLoop() {
 	loop=Normal_Loop;
 }
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 /* Many DOS games display a text mode screen after they exit.
  * This tries to ensure that screen will be visible. In other situations
  * this is used to display the screen to help diagnosis.
@@ -698,7 +698,7 @@ void DOSBOX_Init(void) {
 #endif
 		"normal", "simple",0 };
 	Pstring = secprop->Add_string("core",Property::Changeable::WhenIdle,
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 		"simple"
 #else
 		"auto"
@@ -775,7 +775,7 @@ void DOSBOX_Init(void) {
 	Pint->Set_help("Mixer block size, larger blocks might help sound stuttering but sound will also be more lagged.");
 
 	Pint = secprop->Add_int("prebuffer",Property::Changeable::OnlyAtStart,
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 		40
 #else
 		25
@@ -1077,7 +1077,7 @@ void DOSBOX_Init(void) {
 	// Mscdex
 	secprop->AddInitFunction(&MSCDEX_Init);
 	secprop->AddInitFunction(&DRIVES_Init);
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 	secprop->AddInitFunction(&CDROM_Image_Init);
 #endif
 #if C_IPX

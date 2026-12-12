@@ -37,10 +37,6 @@
 #include "mem.h"
 #include "mixer.h"
 
-#ifndef EMSCRIPTEN
-#include "../libs/decoders/SDL_sound.h"
-#endif
-
 // CDROM data and audio format constants
 #define BYTES_PER_RAW_REDBOOK_FRAME    2352u
 #define BYTES_PER_COOKED_REDBOOK_FRAME 2048u
@@ -202,9 +198,6 @@ private:
 		Bit8u           getChannels();
 		int             getLength();
 	private:
-#ifndef EMSCRIPTEN
-		Sound_Sample    *sample = nullptr;
-#endif
 		// ensure the first seek isn't cached by starting with an impossibly-large position
 		uint32_t        track_pos = (std::numeric_limits<uint32_t>::max)();
 	};
