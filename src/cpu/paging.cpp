@@ -104,6 +104,8 @@ struct PF_Entry {
 	Bitu eip;
 	Bitu page_addr;
 	Bitu mpl;
+	Bitu ss;
+	Bitu esp;
 };
 
 #define PF_QUEUESIZE 16
@@ -125,8 +127,10 @@ static Bits PageFaultCore(void) {
 	X86PageEntry pentry;
 	pentry.load=phys_readd(entry->page_addr);
 	if (pentry.block.p && entry->cs == SegValue(cs) && entry->eip==reg_eip) {
-		cpu.mpl=entry->mpl;
-		return -1;
+		if (entry->ss == SegValue(ss) && entry->esp == reg_esp) {
+			cpu.mpl = entry->mpl;
+			return -1;
+		}
 	}
 	return 0;
 }
@@ -152,6 +156,8 @@ void PAGING_PageFault(PhysPt lin_addr,Bitu page_addr,Bitu faultcode) {
 	entry->eip=reg_eip;
 	entry->page_addr=page_addr;
 	entry->mpl=cpu.mpl;
+	entry->ss=SegValue(ss);
+	entry->esp=reg_esp;
 	cpu.mpl=3;
 
 	CPU_Exception(EXCEPTION_PF,faultcode);
