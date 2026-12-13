@@ -40,6 +40,7 @@
 #include "dos_system.h"
 #include "bios.h"
 #include "bios_disk.h"
+#include "qcow2_disk.h"
 #include "setup.h"
 #include "control.h"
 #include "inout.h"
@@ -1471,19 +1472,37 @@ public:
 				WriteOut(MSG_Get("PROGRAM_IMGMOUNT_INVALID_IMAGE"));
 				return;
 			}
-			fseek(newDisk,0L, SEEK_END);
-			Bit32u imagesize = (ftell(newDisk) / 1024);
-			const bool hdd = (imagesize > 2880);
-			//Seems to make sense to require a valid geometry..
-			if (hdd && sizes[0] == 0 && sizes[1] == 0 && sizes[2] == 0 && sizes[3] == 0) {
-				fclose(newDisk);
-				WriteOut(MSG_Get("PROGRAM_IMGMOUNT_SPECIFY_GEOMETRY"));
-				return;
+
+			imageDisk * newImage;
+			Bit32u imagesize;
+			QCow2Image::QCow2Header qcow2_header = QCow2Image::read_header(newDisk);
+
+			uint64_t sectors;
+			if (qcow2_header.magic == QCow2Image::magic && (qcow2_header.version == 2 || qcow2_header.version == 3)) {
+				uint32_t cluster_size = 1u << qcow2_header.cluster_bits;
+				if ((sizes[0] < 512) || ((cluster_size % sizes[0]) != 0)) {
+					WriteOut("Sector size must be larger than 512 bytes and evenly divide the image cluster size of %lu bytes.\n", cluster_size);
+					return;
+				}
+				sectors = (uint64_t)qcow2_header.size / (uint64_t)sizes[0];
+				imagesize = (uint32_t)(qcow2_header.size / 1024L);
+				setbuf(newDisk, NULL);
+				newImage = new QCow2Disk(qcow2_header, newDisk, temp_line.c_str(), imagesize, sizes[0], (imagesize > 2880));
+				newImage->Set_Geometry(sizes[2],sizes[3],sizes[1],sizes[0]);
+			} else {
+				fseek(newDisk,0L, SEEK_END);
+				imagesize = (ftell(newDisk) / 1024);
+				const bool hdd = (imagesize > 2880);
+				//Seems to make sense to require a valid geometry..
+				if (hdd && sizes[0] == 0 && sizes[1] == 0 && sizes[2] == 0 && sizes[3] == 0) {
+					fclose(newDisk);
+					WriteOut(MSG_Get("PROGRAM_IMGMOUNT_SPECIFY_GEOMETRY"));
+					return;
+				}
+
+				newImage = new imageDisk(newDisk, temp_line.c_str(), imagesize, hdd);
+				if (hdd) newImage->Set_Geometry(sizes[2],sizes[3],sizes[1],sizes[0]);
 			}
-
-			imageDisk * newImage = new imageDisk(newDisk, temp_line.c_str(), imagesize, hdd);
-
-			if (hdd) newImage->Set_Geometry(sizes[2],sizes[3],sizes[1],sizes[0]);
 			imageDiskList[drive - '0'].reset(newImage);
 			updateDPT();
 			WriteOut(MSG_Get("PROGRAM_IMGMOUNT_MOUNT_NUMBER"),drive - '0',temp_line.c_str());

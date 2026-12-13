@@ -20,23 +20,13 @@ dosbox_LDADD = cpu/libcpu.a debug/libdebug.a dos/libdos.a fpu/libfpu.a  hardware
 EXTRA_DIST = winres.rc dosbox.ico
 
 if EMSCRIPTEN_BUILD
-dosbox_LDFLAGS=-s TOTAL_MEMORY=134217728 -s ALLOW_MEMORY_GROWTH=1 -s FORCE_FILESYSTEM -s EXPORTED_RUNTIME_METHODS=[ccall]
+dosbox_LDFLAGS=-s TOTAL_MEMORY=134217728 -s ALLOW_MEMORY_GROWTH=1 -s FORCE_FILESYSTEM -s EXPORTED_RUNTIME_METHODS=[ccall] -s STACK_SIZE=131072
 CLEANFILES=dosbox.js dosbox.html.mem dosbox.js.orig.js dosbox.js.tmp.js
-if EMTERPRETER
-dosbox_LDFLAGS+=-s EMTERPRETIFY=1 -s EMTERPRETIFY_ASYNC=1 -s EMTERPRETIFY_WHITELIST=@$(srcdir)/emterpretify.txt -s FETCH=1
-EXTRA_dosbox_DEPENDENCIES=emterpretify.txt 
-else
-# Memory init file is huge and it doesn't save bandwith even if using gzip.
-# It is only required when using emterpreter.
-dosbox_LDFLAGS+=
 if ASYNCIFY
-#dosbox_LDFLAGS+=-s ASYNCIFY=1 -s FETCH=1 -s ASYNCIFY_ONLY=@$(srcdir)/asyncify.txt
 dosbox_LDFLAGS+=-s ASYNCIFY=1 -s FETCH=1
-EXTRA_dosbox_DEPENDENCIES=asyncify.txt
-endif
 endif
 if WEBASSEMBLY
-dosbox_LDFLAGS+=-s WASM=1 -s FORCE_FILESYSTEM -s DISABLE_DEPRECATED_FIND_EVENT_TARGET_BEHAVIOR=0 --shell-file ../shells/minimal.html
+dosbox_LDFLAGS+=-s WASM=1 -s DISABLE_DEPRECATED_FIND_EVENT_TARGET_BEHAVIOR=0 --shell-file ../shells/minimal.html
 else
 dosbox_LDFLAGS+=-s WASM=0
 endif

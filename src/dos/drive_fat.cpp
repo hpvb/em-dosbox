@@ -29,6 +29,7 @@
 #include "cross.h"
 #include "bios.h"
 #include "bios_disk.h"
+#include "qcow2_disk.h"
 
 #define IMGTYPE_FLOPPY 0
 #define IMGTYPE_ISO    1
@@ -739,12 +740,27 @@ fatDrive::fatDrive(const char *sysFilename,
 		created_successfully = false;
 		return;
 	}
-	fseek(diskfile, 0L, SEEK_END);
-	filesize = (Bit32u)ftell(diskfile) / 1024L;
-	is_hdd = (filesize > 2880);
 
-	/* Load disk image */
-	loadedDisk.reset(new imageDisk(diskfile, sysFilename, filesize, is_hdd));
+	QCow2Image::QCow2Header qcow2_header = QCow2Image::read_header(diskfile);
+	if (qcow2_header.magic == QCow2Image::magic && (qcow2_header.version == 2 || qcow2_header.version == 3)){
+		LOG_MSG("Loaded QCow2 file. version: %d, size: %d", qcow2_header.version, qcow2_header.size);
+
+		uint32_t cluster_size = 1u << qcow2_header.cluster_bits;
+		if ((bytesector < 512) || ((cluster_size % bytesector) != 0)){
+			created_successfully = false;
+			return;
+		}
+		filesize = (uint32_t)(qcow2_header.size / 1024L);
+		loadedDisk.reset(new QCow2Disk(qcow2_header, diskfile, sysFilename, filesize, bytesector, (filesize > 2880)));
+	} else {
+		fseek(diskfile, 0L, SEEK_END);
+		filesize = (Bit32u)ftell(diskfile) / 1024L;
+
+		/* Load disk image */
+		loadedDisk.reset(new imageDisk(diskfile, sysFilename, filesize, is_hdd));
+	}
+
+	is_hdd = (filesize > 2880);
 
 	if(is_hdd) {
 		/* Set user specified harddrive parameters */
@@ -752,7 +768,9 @@ fatDrive::fatDrive(const char *sysFilename,
 
 		loadedDisk->Read_Sector(0,0,1,&mbrData);
 
-		if(mbrData.magic1!= 0x55 ||	mbrData.magic2!= 0xaa) LOG_MSG("Possibly invalid partition table in disk image.");
+		if(mbrData.magic1!= 0x55 || mbrData.magic2!= 0xaa) {
+			LOG_MSG("Possibly invalid partition table in disk image. Magic: 0x%02X 0x%02X", mbrData.magic1, mbrData.magic2);
+		}
 
 		startSector = 63;
 		int m;

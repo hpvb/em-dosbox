@@ -185,7 +185,7 @@ Bit8u imageDisk::Write_Sector(Bit32u head,Bit32u cylinder,Bit32u sector,void * d
 }
 
 
-Bit8u imageDisk::Write_AbsoluteSector(Bit32u sectnum, void *data) {
+Bit8u imageDisk::Write_AbsoluteSector(Bit32u sectnum, const void *data) {
 	Bit32u bytenum;
 
 	bytenum = sectnum * sector_size;
