@@ -65,7 +65,7 @@
 #define TICK_NEXT ( 1 << TICK_SHIFT)
 #define TICK_MASK (TICK_NEXT -1)
 
-#if defined(EMSCRIPTEN) && SDL_VERSION_ATLEAST(2,0,0)
+#if defined(__EMSCRIPTEN__) && SDL_VERSION_ATLEAST(2,0,0)
 typedef float mixer_t;
 static INLINE float MIXER_CLIP(Bits SAMP) {
 	Bit16s samp16s;
@@ -701,7 +701,7 @@ void MIXER_Init(Section* sec) {
 	SDL_AudioSpec obtained;
 
 	spec.freq=mixer.freq;
-#if defined(EMSCRIPTEN) && SDL_VERSION_ATLEAST(2,0,0)
+#if defined(__EMSCRIPTEN__) && SDL_VERSION_ATLEAST(2,0,0)
 	spec.format=AUDIO_F32;
 #else
 	spec.format=AUDIO_S16SYS;

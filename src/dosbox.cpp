@@ -269,8 +269,8 @@ void increaseticks() { //Make it return ticksRemain and set it in the function a
 	if (ticksNew <= ticksLast) { //lower should not be possible, only equal.
 		ticksAdded = 0;
 
-#if !defined(EMSCRIPTEN) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
-#if defined(EMSCRIPTEN) && (defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY))
+#if !defined(__EMSCRIPTEN__) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
+#if defined(__EMSCRIPTEN__) && (defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY))
 		/* This prevents sleep from happening when inside functions where
 		   the stack cannot be unwound, like page faults.
 		 */
@@ -297,11 +297,11 @@ void increaseticks() { //Make it return ticksRemain and set it in the function a
 
 		// Update ticksDone with the time spent sleeping
 		ticksDone -= timeslept;
-#if defined(EMSCRIPTEN) && (defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY))
+#if defined(__EMSCRIPTEN__) && (defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY))
 		} // if (nosleep_lock == 0)
 		else
 #endif
-#endif // !defined(EMSCRIPTEN) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
+#endif // !defined(__EMSCRIPTEN__) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
 #ifdef __EMSCRIPTEN__
 		// This only executes when sleep did not happen above
 		ticksDone -= GetTicks() - ticksNew;
@@ -507,7 +507,7 @@ static void em_main_loop(void) {
 #endif
 
 void DOSBOX_RunMachine(void){
-#if defined(EMSCRIPTEN) && !defined(EMTERPRETER_SYNC) && !defined(EM_ASYNCIFY)
+#if defined(__EMSCRIPTEN__) && !defined(EMTERPRETER_SYNC) && !defined(EM_ASYNCIFY)
 	if (runcount == 0) {
 		runcount = 1;
 	} else if (runcount == 1) {
@@ -524,7 +524,7 @@ void DOSBOX_RunMachine(void){
 	Bitu ret;
 	do {
 		ret=(*loop)();
-#if defined(EMSCRIPTEN) && !defined(EMTERPRETER_SYNC) && !defined(EM_ASYNCIFY)
+#if defined(__EMSCRIPTEN__) && !defined(EMTERPRETER_SYNC) && !defined(EM_ASYNCIFY)
 		/* These should be very short operations, like interrupts.
 		 * Anything taking a long time will probably run indefinitely,
 		 * making DOSBox appear to hang.
@@ -765,7 +765,7 @@ void DOSBOX_Init(void) {
 	const char *blocksizes[] = {
 		 "1024", "2048", "4096", "8192", "512", "256", 0};
 	Pint = secprop->Add_int("blocksize",Property::Changeable::OnlyAtStart,
-#if defined(EMSCRIPTEN) && SDL_VERSION_ATLEAST(2,0,0)
+#if defined(__EMSCRIPTEN__) && SDL_VERSION_ATLEAST(2,0,0)
 		2048
 #else
 		1024

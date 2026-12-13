@@ -358,7 +358,7 @@ static unsigned char logo[32*32*4]= {
 #include "dosbox_logo.h"
 };
 static void GFX_SetIcon() {
-#if !defined(MACOSX) && !defined(EMSCRIPTEN)
+#if !defined(MACOSX) && !defined(__EMSCRIPTEN__)
 	/* Set Icon (must be done before any sdl_setvideomode call) */
 	/* But don't set it on OS X, as we use a nicer external icon there. */
 	/* Made into a separate call, so it can be called again when we restart the graphics output on win32 */
@@ -2191,7 +2191,7 @@ static void GUI_StartUp(Section * sec) {
  * The splash screen requires emterpreter sync.
  * Creating a 2D context prevents subsequent creation of a 3D context.
  */
-#if !defined(EMSCRIPTEN) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
+#if !defined(__EMSCRIPTEN__) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
 /* Please leave the Splash screen stuff in working order in DOSBox. We spend a lot of time making DOSBox. */
 	SDL_Surface* splash_surf = NULL;
 #ifdef __EMSCRIPTEN__
@@ -2304,7 +2304,7 @@ static void GUI_StartUp(Section * sec) {
 		delete [] tmpbufp;
 
 	}
-#endif // !defined(EMSCRIPTEN) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
+#endif // !defined(__EMSCRIPTEN__) || defined(EMTERPRETER_SYNC) || defined(EM_ASYNCIFY)
 	/* Get some Event handlers */
 	MAPPER_AddHandler(KillSwitch,MK_f9,MMOD1,"shutdown","ShutDown");
 	MAPPER_AddHandler(CaptureMouse,MK_f10,MMOD1,"capmouse","Cap Mouse");
@@ -2699,7 +2699,7 @@ void Config_Add_SDL() {
 		"opengl", "openglnb",
 #endif
 		0 };
-#if SDL_VERSION_ATLEAST(2, 0, 0) && !defined(EMSCRIPTEN)
+#if SDL_VERSION_ATLEAST(2, 0, 0) && !defined(__EMSCRIPTEN__)
 	/* SDL 2 for Emscripten doesn't support "texture" yet. */
 	Pstring = sdl_sec->Add_string("output",Property::Changeable::Always,"texture");
 #else
@@ -3037,7 +3037,7 @@ int main(int argc, char* argv[]) {
         setbuf(stderr, NULL);
 #endif
 
-#if defined(EMSCRIPTEN) && defined(C_SDLGFX)
+#if defined(__EMSCRIPTEN__) && defined(C_SDLGFX)
 	EM_ASM(
 		// Don't copy canvas image back into RAM in SDL_LockSurface()
 		Module['screenIsReadOnly'] = true;
@@ -3090,10 +3090,10 @@ int main(int argc, char* argv[]) {
 	 */
 	// Don't init timers, GetTicks seems to work fine and they can use a fair amount of power (Macs again) 
 	// Please report problems with audio and other things.
-//#if !defined(EMSCRIPTEN) || !SDL_VERSION_ATLEAST(2,0,0)
+//#if !defined(__EMSCRIPTEN__) || !SDL_VERSION_ATLEAST(2,0,0)
 //		|SDL_INIT_TIMER
 //#endif
-#if !defined(EMSCRIPTEN) && !SDL_VERSION_ATLEAST(2,0,0)
+#if !defined(__EMSCRIPTEN__) && !SDL_VERSION_ATLEAST(2,0,0)
 		|SDL_INIT_CDROM
 #endif
 		) < 0 ) E_Exit("Can't init SDL %s",SDL_GetError());
