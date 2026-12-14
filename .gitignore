@@ -50,3 +50,7 @@ Makefile
 
 *~
 /include/version.h
+
+# Build directories
+
+/build
