@@ -183,8 +183,10 @@ static Bitu Normal_Loop(void) {
 			 * exception. Timeout must not be triggered when the browser is
 			 * running slow overall or the page is in the background.
 			 */
-			LOG_MSG("Emulation aborted due to nested emulation timeout.");
+			// hpvb: This appears to no longer be a problem with ASYNCIFY
+			//LOG_MSG("Emulation aborted due to nested emulation timeout.");
 			//em_exit(1);
+			emscripten_sleep(1);
 		}
 	}
 	last_loop = ticksEntry;
