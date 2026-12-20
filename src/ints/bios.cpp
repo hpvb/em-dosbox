@@ -999,6 +999,9 @@ static Bitu Reboot_Handler(void) {
 		CALLBACK_RunRealInt(0x10);
 	}
 	LOG_MSG(text);
+#if __EMSCRIPTEN__
+	em_exit(0);
+#endif
 	double start = PIC_FullIndex();
 	while((PIC_FullIndex()-start)<3000) CALLBACK_Idle();
 	throw 1;
