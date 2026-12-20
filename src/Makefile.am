@@ -26,7 +26,7 @@ if ASYNCIFY
 dosbox_LDFLAGS+=-s ASYNCIFY=1 -s FETCH=1
 endif
 if WEBASSEMBLY
-dosbox_LDFLAGS+=-s WASM=1 -s DISABLE_DEPRECATED_FIND_EVENT_TARGET_BEHAVIOR=0 --shell-file $(top_srcdir)/shells/minimal.html
+dosbox_LDFLAGS+=-s WASM=1 -lidbfs.js -s DISABLE_DEPRECATED_FIND_EVENT_TARGET_BEHAVIOR=0 --shell-file $(top_srcdir)/shells/minimal.html
 else
 dosbox_LDFLAGS+=-s WASM=0
 endif
